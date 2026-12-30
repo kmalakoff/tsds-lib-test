@@ -56,9 +56,11 @@ function cloneRepository(repo: string, dest: string, callback: (err?: Error | nu
 
 function updateRepository(dest: string, callback: (err?: Error | null) => void) {
   const queue = new Queue(1);
-  queue.defer((cb) => spawnQuiet('git', ['clean', '-fd'], { cwd: dest }, cb));
-  queue.defer((cb) => spawnQuiet('git', ['reset', '--hard', 'HEAD'], { cwd: dest }, cb));
-  queue.defer((cb) => spawnQuiet('git', ['pull', '--rebase'], { cwd: dest }, cb));
+  // Naming dest's own .git makes git fail when it is missing or incomplete, instead of acting on an enclosing repository
+  const git = ['--git-dir=.git', '--work-tree=.'];
+  queue.defer((cb) => spawnQuiet('git', [...git, 'clean', '-fd'], { cwd: dest }, cb));
+  queue.defer((cb) => spawnQuiet('git', [...git, 'reset', '--hard', 'HEAD'], { cwd: dest }, cb));
+  queue.defer((cb) => spawnQuiet('git', [...git, 'pull', '--rebase'], { cwd: dest }, cb));
   queue.await(callback);
 }
 
@@ -95,7 +97,7 @@ function run(repo: string, dest: string, options: CommandOptions | InstallOption
       // - it floats: every call resets it and pulls, so callers test against the fixture's latest commit, never a pinned one.
       // - it is not built in a staging folder and renamed (the staged-cache pattern): renaming a tree that holds node_modules fails
       //   on Windows when any file in it is open, and breaks anything that recorded its own path while installing.
-      // - an interrupted clone or install needs no cleanup: the next call updates the checkout and installs again.
+      // - an interrupted install is run again by the next call; a dest that cannot be updated is removed and cloned again.
       if (!exists) {
         queue.defer(cloneRepository.bind(null, repo, dest));
         queue.defer(installDependencies.bind(null, dest));
@@ -114,7 +116,7 @@ function run(repo: string, dest: string, options: CommandOptions | InstallOption
 
 type installGitRepoFunction = (repo: string, dest: string, options: CommandOptions, callback: CommandCallback) => void;
 
-const worker = (major >= 20 ? run : bind('>=20', path.join(dist, 'cjs', 'lib', 'installGitRepo.js'), { callbacks: true })) as installGitRepoFunction;
+const worker = (major >= 20 ? run : bind('>=20', path.join(dist, 'cjs', 'lib', 'install-git-repo.js'), { callbacks: true })) as installGitRepoFunction;
 
 export default function installGitRepo(repo: string, dest: string, callback: CommandCallback): void;
 export default function installGitRepo(repo: string, dest: string, options: CommandOptions, callback: CommandCallback): void;

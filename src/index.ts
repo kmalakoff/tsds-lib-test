@@ -1,1 +1,1 @@
-export { default as installGitRepo } from './lib/installGitRepo.ts';
+export { default as installGitRepo } from './lib/install-git-repo.ts';
